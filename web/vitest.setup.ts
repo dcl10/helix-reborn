@@ -37,6 +37,12 @@ if (!Element.prototype.getAnimations) {
   Element.prototype.getAnimations = () => [];
 }
 
+// jsdom doesn't implement object URLs, which the template CSV download uses.
+if (!URL.createObjectURL) {
+  URL.createObjectURL = () => "blob:mock";
+  URL.revokeObjectURL = () => {};
+}
+
 afterEach(() => {
   cleanup();
 });
