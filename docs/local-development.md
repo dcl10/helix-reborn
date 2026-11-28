@@ -10,9 +10,9 @@
 
 ## Starting and stopping the dependencies
 
-`docker-compose.yml` starts only the backing services (Postgres, Keycloak, RabbitMQ, object storage, MailHog). The
-app's own services (web, api, eda, workers) are added under an `app` profile in #39; until then, run those yourself
-(`npm run dev`, `dotnet run`, `uv run ...`).
+`docker-compose.yml` starts only the backing services (Postgres, Keycloak, RabbitMQ, object storage, MailHog) by
+default. The app's own services (web, api, eda, workers) live under the `app` profile — see "Running the whole app"
+below. Without that profile, run the app yourself (`npm run dev`, `dotnet run`, `uv run ...`).
 
 ```bash
 docker compose up -d       # start the dependencies
@@ -22,7 +22,62 @@ docker compose down -v     # stop them and delete all data (see Resetting data, 
 ```
 
 Keycloak takes 30-60 seconds to become reachable after it reports "started" in `docker compose ps`; give it a moment
-before testing sign-in. It starts with no realm imported yet (#4 adds that).
+before testing sign-in.
+
+## Running the whole app
+
+`docker compose --profile app up -d --build` builds and runs every Helix image on top of the dependencies above:
+`migrate` (one-shot EF Core migrations), `api`, `web`, `eda`, `training` and `evaluation`. Settings and secrets for
+these come from `.env` at the repo root, not `docker-compose.yml`.
+
+```bash
+cp .env.example .env
+```
+
+`.env`'s defaults are enough to start the stack, but sign-in needs two client secrets from Keycloak:
+
+1. Start just the dependencies and wait for Keycloak: `docker compose up -d` then give it 30-60 seconds.
+2. Sign in to the admin console (`http://localhost:8080/admin`, `admin` / `admin` unless you changed
+   `KC_BOOTSTRAP_ADMIN_*`).
+3. For each of `helix-web` and `helix-api` (Clients -> the client -> Credentials tab), copy its client secret into
+   `.env` as `KEYCLOAK_WEB_CLIENT_SECRET` and `KEYCLOAK_API_CLIENT_SECRET`.
+4. Generate a session-cookie secret for the web app: `npx auth secret` (run from `web/`, or any machine with Node),
+   and set `AUTH_SECRET` in `.env` to the value it writes.
+
+Then bring up the rest of the stack:
+
+```bash
+docker compose --profile app up -d --build
+docker compose ps     # migrate should show "exited (0)"; everything else running or healthy
+```
+
+Ports: web `http://localhost:3000`, API `http://localhost:5080` (`/health`), EDA `http://localhost:8001` (internal;
+only the API calls it). Training and evaluation have no host port — they only consume queues.
+
+### End-to-end checklist
+
+Once the stack is up, this exercises every service:
+
+1. Sign in at `http://localhost:3000` (an invited user — see `docs/auth-setup.md` for creating the first invite).
+2. Create an experiment.
+3. Upload a CSV dataset.
+4. Generate an EDA plot for it (exercises `web` -> `api` -> `eda` -> object storage).
+5. Configure a pipeline.
+6. Run training (exercises `api` -> `training.jobs` -> the training worker -> `jobs.events` -> `api`).
+7. Run an evaluation on the trained model (same path, `evaluation.jobs` / the evaluation worker).
+8. Make a prediction with the trained model.
+9. Download a results zip (datasets, plots, tables).
+
+### Resetting the app
+
+```bash
+docker compose --profile app down
+docker compose --profile app up -d --build
+```
+
+This keeps the dependencies' data (Postgres, RustFS, RabbitMQ) but rebuilds and restarts the app's own containers.
+To reset everything, including the app database, see "Resetting data" below, then re-run the migration and secrets
+steps above.
 
 ## URLs, ports and credentials
 
