@@ -51,6 +51,21 @@ export type ArtifactKind =
   | "evaluationTable"
   | "predictions";
 
+/** Every {@link ArtifactKind}, for exhaustiveness checks. */
+export const ARTIFACT_KINDS: ArtifactKind[] = [
+  "dataset",
+  "edaPlot",
+  "edaTable",
+  "model",
+  "modelMetadata",
+  "split",
+  "cvMetrics",
+  "metrics",
+  "evaluationPlot",
+  "evaluationTable",
+  "predictions",
+];
+
 /** A file an experiment owns, as the API returns it. Dates are ISO 8601 strings. */
 export interface Artifact {
   id: string;
@@ -207,6 +222,27 @@ export function artifactContentUrl(
 ): string {
   const url = `${API_BASE}/experiments/${encodeURIComponent(experimentId)}/artifacts/${encodeURIComponent(artifactId)}/content`;
   return download ? `${url}?download=true` : url;
+}
+
+/**
+ * Lists every artifact of an experiment: its dataset, EDA plots and tables, runs' models and metadata, evaluations'
+ * plots and tables, and predictions.
+ * @param experimentId - the experiment ID
+ * @returns the artifacts
+ */
+export function listArtifacts(experimentId: string): Promise<Artifact[]> {
+  return apiFetch<Artifact[]>(
+    `/experiments/${encodeURIComponent(experimentId)}/artifacts`,
+  );
+}
+
+/**
+ * The URL of a zip of every artifact of an experiment, through the authenticated proxy.
+ * @param experimentId - the experiment ID
+ * @returns the URL
+ */
+export function archiveUrl(experimentId: string): string {
+  return `${API_BASE}/experiments/${encodeURIComponent(experimentId)}/archive`;
 }
 
 /** An optional number field: empty means "use EDA's default". */

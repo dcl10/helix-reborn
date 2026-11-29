@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { listArtifacts } from "@/lib/eda";
 import {
   createExperiment,
   deleteExperiment,
@@ -33,6 +34,15 @@ export function experimentQueryKey(id: string) {
  */
 export function datasetQueryKey(experimentId: string) {
   return [...experimentQueryKey(experimentId), "dataset"] as const;
+}
+
+/**
+ * Builds the query key for every artifact of an experiment.
+ * @param experimentId - the experiment ID
+ * @returns the query key
+ */
+export function artifactsQueryKey(experimentId: string) {
+  return [...experimentQueryKey(experimentId), "artifacts"] as const;
 }
 
 /**
@@ -79,6 +89,20 @@ export function useDataset(experimentId: string) {
     },
     retry: (failureCount, error) =>
       !isNotFound(error) && retryUnlessClientError(failureCount, error),
+  });
+}
+
+/**
+ * Every artifact of an experiment: its dataset, EDA plots and tables, runs' models and metadata, evaluations' plots
+ * and tables, and predictions.
+ * @param experimentId - the experiment ID
+ * @returns the query
+ */
+export function useArtifacts(experimentId: string) {
+  return useQuery({
+    queryKey: artifactsQueryKey(experimentId),
+    queryFn: () => listArtifacts(experimentId),
+    retry: retryUnlessClientError,
   });
 }
 
