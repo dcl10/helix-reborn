@@ -329,6 +329,28 @@ shows its results.
 - **`lib/evaluations.ts`**: the `Evaluation` and options types, the fetchers, `evaluationEventsUrl`, the form schema,
   `defaultEvaluationValues`, `toEvaluationOptions`, `groupEvaluationPlots`, `parseCsv` and `headlineTestMetric`.
 
+## Predict
+
+Predicting with a succeeded run's model on new data creates a prediction ([api.md](api.md#predictions)). The Predict
+tab (`/experiments/[id]/predict`) lets the user pick a run, upload a CSV, and see and download the result, plus a
+history of past predictions.
+
+- **`components/predictions/predict-form.tsx`** (`PredictForm`): run select (succeeded runs only,
+  `"<pipelineName> · <createdAt>"`, like the evaluation form). Once a run is chosen, a "Required columns" box lists
+  its `spec.id_column` (if any) and `spec.feature_columns`, with a "Download template CSV" button
+  (`templateCsvUrl` builds a header-only CSV as an object URL, column order ID then features). Then a drag-or-click
+  CSV upload (`.csv`, checked client-side against `MAX_PREDICTION_BYTES`, 10 MB) and a "Predict" button. A 400's
+  `errors.file` messages, or any other error's message, show in an alert.
+- **`components/predictions/prediction-preview.tsx`** (`PredictionPreview`): the row count, a download link to the
+  prediction artifact, and a preview table of the first 20 rows (`columns`), with `probability_*` columns formatted
+  to 3 decimal places by `formatPreviewValue`.
+- **`components/predictions/predictions-history.tsx`** (`PredictionsHistory`): the experiment's past prediction
+  artifacts (title, created, download), oldest first.
+- **`components/predictions/use-predictions.ts`**: `usePredictions` and `usePredict` (never retried: a 400, 409 or
+  413 won't change on retry, and a retried success would predict twice).
+- **`lib/predictions.ts`**: the `Prediction` type, `predict`, `listPredictions`, `validatePredictionFile`,
+  `requiredColumns`, `templateCsvUrl` and `formatPreviewValue`.
+
 ## Admin: users
 
 `/admin/users` (linked from the main nav for admins only) lets `helix-admin` users invite colleagues by email, and
