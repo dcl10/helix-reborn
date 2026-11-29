@@ -23,11 +23,15 @@ COPY . .
 RUN npm run build
 
 FROM node:22.23.4-alpine3.24 AS web
+ARG HELIX_VERSION=dev
+LABEL org.opencontainers.image.revision=$HELIX_VERSION \
+      org.opencontainers.image.source=https://github.com/dcl10/helix-reborn
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    HELIX_VERSION=$HELIX_VERSION
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public

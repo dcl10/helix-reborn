@@ -22,6 +22,9 @@ RUN dotnet tool restore \
  && dotnet ef migrations bundle --project src/HelixReborn.Api --configuration Release -o /out/efbundle
 
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS migrate
+ARG HELIX_VERSION=dev
+LABEL org.opencontainers.image.revision=$HELIX_VERSION \
+      org.opencontainers.image.source=https://github.com/dcl10/helix-reborn
 COPY --from=bundle /out/efbundle /efbundle
 USER app
 # Reads ConnectionStrings__DefaultConnection, like the API.
@@ -30,6 +33,8 @@ ENTRYPOINT ["/efbundle"]
 # ── The API ──
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS api
 ARG HELIX_VERSION=dev
+LABEL org.opencontainers.image.revision=$HELIX_VERSION \
+      org.opencontainers.image.source=https://github.com/dcl10/helix-reborn
 WORKDIR /app
 COPY --from=build /out/app ./
 # The generated pipeline catalog (#24), loaded and checked at startup.

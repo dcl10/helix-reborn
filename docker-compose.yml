@@ -1,6 +1,6 @@
 # Local dependencies. Two ways to use this file (see docs/local-development.md):
 #   docker compose up -d                          Postgres x2, Keycloak, RabbitMQ, object storage, MailHog
-#   docker compose --profile app up -d --build    the dependencies above, plus web, api and the workers (#39)
+#   docker compose --profile app up -d --build    the dependencies above, plus web, api and the workers
 # Every password here is a local-only default. Nothing in this file is used when deployed.
 services:
   # ──────────────────────────────────────────
@@ -147,6 +147,169 @@ services:
       rustfs:
         condition: service_healthy
     restart: "no"
+
+  # ──────────────────────────────────────────
+  # The app (profile "app"). Settings and secrets come from .env: copy .env.example. Built images:
+  # helix-reborn-{web,api,migrate,eda,training,evaluation}. HELIX_VERSION defaults to "dev" for local builds.
+  # ──────────────────────────────────────────
+
+  # Applies the EF Core migrations, then exits. The API waits for it; it never migrates at startup.
+  migrate:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: migrate
+      args:
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres-app;Port=5432;Database=helix;Username=helix;Password=dev_password
+    depends_on:
+      postgres-app:
+        condition: service_healthy
+
+  # The API. http://localhost:5080/health
+  api:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres-app;Port=5432;Database=helix;Username=helix;Password=dev_password
+      Keycloak__AuthServerUrl: http://keycloak:8080
+      # Plain HTTP inside the compose network.
+      Keycloak__RequireHttpsMetadata: "false"
+      Keycloak__Secret: ${KEYCLOAK_API_CLIENT_SECRET:-}
+      Invitations__AppUrl: http://localhost:3000
+      S3__ServiceUrl: http://rustfs:9000
+      S3__AccessKey: helix
+      S3__SecretKey: dev_password
+      S3__Bucket: helix
+      RabbitMq__Url: amqp://helix:dev_password@rabbitmq:5672/
+      Eda__BaseUrl: http://eda:8000
+    ports:
+      - "5080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # The web app. http://localhost:3000
+  web:
+    profiles: [app]
+    build:
+      context: web
+      args:
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_URL: http://localhost:3000
+      AUTH_KEYCLOAK_ID: helix-web
+      AUTH_KEYCLOAK_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:-}
+      # The browser's address for Keycloak, which tokens name as their issuer...
+      AUTH_KEYCLOAK_ISSUER: http://localhost:8080/realms/helix
+      # ...and the one this container uses for its own calls to Keycloak.
+      AUTH_KEYCLOAK_INTERNAL_ISSUER: http://keycloak:8080/realms/helix
+      API_URL: http://api:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
+
+  # EDA service: synchronous dataset summaries and plots, called only by the API. http://localhost:8001/health
+  eda:
+    profiles: [app]
+    build:
+      context: services
+      dockerfile: Dockerfile
+      args:
+        SERVICE: eda
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      HELIX_S3_ENDPOINT_URL: http://rustfs:9000
+      HELIX_S3_ACCESS_KEY: helix
+      HELIX_S3_SECRET_KEY: dev_password
+      HELIX_S3_BUCKET: helix
+      HELIX_KEYCLOAK_ISSUER: http://localhost:8080/realms/helix
+      HELIX_KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/helix/protocol/openid-connect/certs
+    ports:
+      - "8001:8000"
+    depends_on:
+      rustfs-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
+
+  # Training worker: consumes training.jobs, fits pipelines and exports them to ONNX.
+  training:
+    profiles: [app]
+    build:
+      context: services
+      dockerfile: Dockerfile
+      args:
+        SERVICE: training
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      HELIX_S3_ENDPOINT_URL: http://rustfs:9000
+      HELIX_S3_ACCESS_KEY: helix
+      HELIX_S3_SECRET_KEY: dev_password
+      HELIX_S3_BUCKET: helix
+      HELIX_RABBITMQ_URL: amqp://helix:dev_password@rabbitmq:5672/
+      HELIX_WORKER_CPUS: ${HELIX_WORKER_CPUS:-2}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health').status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Evaluation worker: consumes evaluation.jobs and evaluates ONNX models.
+  evaluation:
+    profiles: [app]
+    build:
+      context: services
+      dockerfile: Dockerfile
+      args:
+        SERVICE: evaluation
+        HELIX_VERSION: ${HELIX_VERSION:-dev}
+    environment:
+      HELIX_S3_ENDPOINT_URL: http://rustfs:9000
+      HELIX_S3_ACCESS_KEY: helix
+      HELIX_S3_SECRET_KEY: dev_password
+      HELIX_S3_BUCKET: helix
+      HELIX_RABBITMQ_URL: amqp://helix:dev_password@rabbitmq:5672/
+      HELIX_WORKER_CPUS: ${HELIX_WORKER_CPUS:-2}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health').status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   postgres-app-data:
