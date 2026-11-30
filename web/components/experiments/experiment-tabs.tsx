@@ -6,14 +6,15 @@ import { usePathname } from "next/navigation";
 import { experimentPath, type ExperimentTab } from "@/lib/experiments";
 import { cn } from "@/lib/utils";
 
-/** One tab in the experiment layout's navigation. */
+/** One tab in the experiment layout's navigation. `null` is the experiment's own path (Overview). */
 interface TabItem {
-  tab: ExperimentTab;
+  tab: ExperimentTab | null;
   label: string;
 }
 
 /** Every tab in the experiment layout, in display order. */
 export const experimentTabs: TabItem[] = [
+  { tab: null, label: "Overview" },
   { tab: "data", label: "Data" },
   { tab: "eda", label: "EDA" },
   { tab: "pipelines", label: "Pipelines" },
@@ -52,12 +53,14 @@ export function ExperimentTabLinks({
   return (
     <nav aria-label="Experiment" className="flex items-center gap-1 border-b">
       {experimentTabs.map(({ tab, label }) => {
-        const href = experimentPath(experimentId, tab);
-        const active = pathname !== undefined && pathname.startsWith(href);
+        const href = experimentPath(experimentId, tab ?? undefined);
+        const active =
+          pathname !== undefined &&
+          (tab === null ? pathname === href : pathname.startsWith(href));
 
         return (
           <Link
-            key={tab}
+            key={tab ?? "overview"}
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
