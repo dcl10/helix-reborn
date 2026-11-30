@@ -1,27 +1,27 @@
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { experimentPath } from "@/lib/experiments";
+import { ExperimentOverview } from "@/components/experiments/experiment-overview";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * An experiment's own path redirects to its Data tab. A later issue (#38) replaces this with an
- * overview.
+ * The experiment's overview: dashboard cards for its dataset, pipelines, runs, evaluations and recent
+ * plots.
  * @param params - the route params, including the experiment ID
- * @returns nothing; redirects before rendering
+ * @returns the tab content
  */
 export default function ExperimentPage({
   params,
 }: PageProps<"/experiments/[id]">) {
   return (
-    <Suspense>
-      <RedirectToData params={params} />
+    <Suspense fallback={<Skeleton className="h-32 w-full" />}>
+      <ExperimentOverviewForParams params={params} />
     </Suspense>
   );
 }
 
-async function RedirectToData({
+async function ExperimentOverviewForParams({
   params,
-}: Pick<PageProps<"/experiments/[id]">, "params">): Promise<never> {
+}: Pick<PageProps<"/experiments/[id]">, "params">) {
   const { id } = await params;
-  redirect(experimentPath(id, "data"));
+  return <ExperimentOverview experimentId={id} />;
 }
