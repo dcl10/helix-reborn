@@ -7,7 +7,7 @@ set -eu
 # Everything is in main(), which the shell reads in full before running: a checkout during this run can change this
 # script itself, and sh would otherwise go on reading the new version part-way through.
 main() {
-  exec 9>/run/helix-update.lock
+  exec 9>"${HELIX_UPDATE_LOCK_FILE:-/run/helix-update.lock}"
   flock -n 9 || { echo "helix-update: already running; skipping" >&2; exit 0; }
 
   repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
