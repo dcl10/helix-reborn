@@ -32,26 +32,6 @@ function makeExperiment(overrides: Partial<Experiment> = {}): Experiment {
   };
 }
 
-function makePipeline(overrides: Partial<Pipeline> = {}): Pipeline {
-  return {
-    id: "p-1",
-    name: "RF baseline",
-    spec: {
-      problem_type: "regression",
-      target_column: "y",
-      feature_columns: ["a"],
-      id_column: null,
-      split: { test_size: 0.2, random_seed: 42, cv_folds: 5 },
-      steps: [],
-      model: { step: "random_forest_regressor", params: {} },
-      search: null,
-    },
-    createdAt: "2026-11-01T10:00:00Z",
-    updatedAt: "2026-11-01T10:00:00Z",
-    ...overrides,
-  };
-}
-
 function makeArtifact(overrides: Partial<Artifact> = {}): Artifact {
   return {
     id: "a-1",
@@ -157,8 +137,16 @@ describe("ExperimentOverview", () => {
   it("shows the newest plots in the Recent plots card", async () => {
     stubApi({
       artifacts: [
-        makeArtifact({ id: "a-1", title: "old.png", createdAt: "2026-11-01T10:00:00Z" }),
-        makeArtifact({ id: "a-2", title: "new.png", createdAt: "2026-11-02T10:00:00Z" }),
+        makeArtifact({
+          id: "a-1",
+          title: "old.png",
+          createdAt: "2026-11-01T10:00:00Z",
+        }),
+        makeArtifact({
+          id: "a-2",
+          title: "new.png",
+          createdAt: "2026-11-02T10:00:00Z",
+        }),
         makeArtifact({
           id: "a-3",
           title: "dataset.csv",

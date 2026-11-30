@@ -38,10 +38,9 @@ web/
 │   ├── (app)/                  # signed-in pages, inside <AppShell>
 │   │   ├── layout.tsx
 │   │   ├── experiments/page.tsx # list + "New experiment" dialog
-│   │   ├── experiments/[id]/   # layout.tsx: header, edit/delete, tabs; page.tsx redirects to ./data (#38
-│   │   │                       # replaces it with an overview); data/, eda/, pipelines/, runs/,
-│   │   │                       # evaluations/ (+ new/, [evaluationId]/), predict/, files/ page.tsx; predict/
-│   │   │                       # and files/ are placeholders
+│   │   ├── experiments/[id]/   # layout.tsx: header, edit/delete, tabs; page.tsx the overview; data/, eda/,
+│   │   │                       # pipelines/, runs/, evaluations/ (+ new/, [evaluationId]/), predict/,
+│   │   │                       # files/ page.tsx
 │   │   └── admin/users/page.tsx # admin-only Users page: invite, resend, revoke
 │   └── api/
 │       ├── auth/[...nextauth]/ # Auth.js endpoints; /session is cut down so tokens never reach the browser
@@ -116,17 +115,19 @@ For code in `web/`:
   (`NewExperimentDialog`); creating one navigates to its Data tab.
 - **`app/(app)/experiments/[id]/layout.tsx`** awaits `params` behind a `<Suspense>` boundary and renders
   `ExperimentHeader`, above `children` (the active tab).
-- **`app/(app)/experiments/[id]/page.tsx`** redirects to the Data tab; #38 replaces this with an overview.
+- **`app/(app)/experiments/[id]/page.tsx`** renders `ExperimentOverview`, the Overview tab ([below](#overview)).
 - **`app/(app)/experiments/[id]/data/page.tsx`** renders `DatasetOverview`, **`eda/page.tsx`** the EDA tab
-  ([below](#eda-tab)), **`pipelines/…`** the Pipelines tab ([below](#pipelines)) and **`runs/…`** the Runs tab
-  ([below](#runs)). The other three tab pages (`evaluations`, `predict`, `files`) are "Coming soon" placeholders until
-  their own issues (#35, #37, #38) build them out.
+  ([below](#eda-tab)), **`pipelines/…`** the Pipelines tab ([below](#pipelines)), **`runs/…`** the Runs tab
+  ([below](#runs)) and **`files/page.tsx`** `FilesTable`, the Files tab ([below](#files)). The `evaluations` and
+  `predict` tab pages render their own tabs ([below](#evaluations), [below](#predict)).
 - **`components/experiments/experiment-header.tsx`** (`ExperimentHeader`) shows the experiment's name and
   description, `EditExperimentDialog` (PATCH) and `DeleteExperimentButton` (an `AlertDialog` confirm, then
   DELETE and navigate back to `/experiments`), and the tab navigation below them.
 - **`components/experiments/experiment-tabs.tsx`** (`ExperimentTabs` / `ExperimentTabLinks`) links to each
-  tab (Data, EDA, Pipelines, Runs, Evaluations, Predict, Files) and highlights the one `pathname` starts
-  with. `ExperimentTabs` reads `usePathname()`, so it suspends on this dynamic route: render it inside a
+  tab (Overview, Data, EDA, Pipelines, Runs, Evaluations, Predict, Files) and highlights the active one.
+  Overview's `tab` is `null` (the experiment's own path, with no suffix), so it matches on exact pathname;
+  every other tab matches by prefix, since Overview's href would otherwise match them too.
+  `ExperimentTabs` reads `usePathname()`, so it suspends on this dynamic route: render it inside a
   `<Suspense>` boundary whose fallback is `ExperimentTabLinks` with no `pathname`, as `main-nav.tsx` does
   for the main nav.
 - **`components/experiments/dataset-overview.tsx`** (`DatasetOverview`) is the Data tab: `DatasetUpload`
@@ -138,13 +139,36 @@ For code in `web/`:
   a dataset, 400 invalid CSV, 413 too large) surfaces as-is.
 - **`components/experiments/use-experiments.ts`** wraps `lib/experiments.ts` in TanStack Query:
   `useExperiments` / `useExperiment` / `useDataset` to read, and mutations for create, update, delete and
-  dataset upload, each invalidating the relevant query key on success.
+  dataset upload, each invalidating the relevant query key on success. `useArtifacts` wraps `lib/eda.ts`'s
+  `listArtifacts` (every artifact of the experiment, not just EDA's), shared by the Overview and Files tabs.
 - **`lib/experiments.ts`** has the `Experiment`, `Dataset` and `DatasetColumn` types, `experimentSchema`,
   `experimentPath`, `MAX_DATASET_BYTES`, and the calls to `/api/proxy/experiments…`, including
   `uploadDataset`, which sends `FormData` (no `Content-Type`; the browser adds the boundary).
 
 Dataset uploads go through `proxy.ts`, which otherwise buffers request bodies to Next's ~10 MB default;
 `next.config.ts` raises this to 50 MB with `experimental.proxyClientMaxBodySize`.
+
+## Overview
+
+`/experiments/[id]`, the experiment's first tab, is a dashboard of what it holds: the dataset, pipelines, runs,
+evaluations and recent plots, plus a "Download everything (zip)" link to the archive endpoint
+(`archiveUrl` in `lib/eda.ts`, which points at `/api/proxy/experiments/{id}/archive`).
+
+- **`components/experiments/experiment-overview.tsx`** (`ExperimentOverview`) renders five cards in a responsive
+  grid:
+  - **Dataset:** file name, rows and columns (`useExperiment`'s embedded dataset), or `DatasetUpload` when there
+    isn't one yet.
+  - **Pipelines:** the count and the 3 most recently updated, linked to the Pipelines tab.
+  - **Runs:** a count per status (`RunStatusBadge`), and the best run by headline cross-validation metric
+    (`bestRun`, exported for testing: the highest `headlineMetric` from `lib/runs.ts`, which already picks
+    accuracy for classification and R² for regression), linked to the Runs tab.
+  - **Evaluations:** the 3 most recent, each with its headline **test** metric (`headlineTestMetric` from
+    `lib/evaluations.ts`), linked to the Evaluations tab.
+  - **Recent plots:** the 6 newest `edaPlot` or `evaluationPlot` artifacts (from `useArtifacts`), as thumbnails in
+    the shared `ArtifactGallery` (see [EDA tab](#eda-tab)).
+
+  Every card handles its own loading and empty state, so an experiment with nothing in it yet (no dataset, no
+  pipelines, no runs) still renders cleanly.
 
 ## EDA tab
 
@@ -350,6 +374,31 @@ history of past predictions.
   413 won't change on retry, and a retried success would predict twice).
 - **`lib/predictions.ts`**: the `Prediction` type, `predict`, `listPredictions`, `validatePredictionFile`,
   `requiredColumns`, `templateCsvUrl` and `formatPreviewValue`.
+
+## Files
+
+`/experiments/[id]/files` lists every artifact the experiment owns: the dataset, EDA plots and tables, runs' models
+and metadata, evaluations' plots and tables, and predictions, with filters, per-file download and a
+"Download everything (zip)" link to the archive endpoint.
+
+- **`components/files/files-table.tsx`** (`FilesTable`) loads every artifact with `useArtifacts` and the runs list
+  with `useRuns` (to resolve a `run` source's pipeline name). A table shows title, kind (friendly label), source,
+  size, created and a download button:
+  - **Kind** uses `ARTIFACT_KIND_LABELS`.
+  - **Source** is "Dataset", "EDA", `Run "<pipelineName>"` (looked up by `sourceId` in the runs list), "Evaluation"
+    or "Prediction", from the artifact's `sourceType`.
+  - **Size** is formatted as bytes, KB or MB (one decimal place).
+  - A kind-group `select` (All, Data, EDA, Models, Evaluations, Predictions — `ARTIFACT_KIND_GROUPS`) and a text
+    search on title filter the rows; "No files match." shows when nothing does.
+  - An image artifact's title (`contentType` starting `image/`) opens a preview `dialog` instead of linking out;
+    everything else downloads directly (`artifactContentUrl(…, true)`, with the artifact's `fileName`).
+- **`components/files/artifact-kind-label.ts`**: `ARTIFACT_KIND_LABELS` (a friendly label per `ArtifactKind`) and
+  `ARTIFACT_KIND_GROUPS` (the five filter groups, covering every kind) plus `artifactKindGroup`. A test iterates
+  `lib/eda.ts`'s `ARTIFACT_KINDS` to check every kind has a label and a group, so a new kind the API adds fails CI
+  here until this file is updated.
+- **`lib/eda.ts`** also holds the artifact-wide helpers, despite its EDA-era name (every artifact-consuming
+  component already imported `Artifact` and `artifactContentUrl` from here): `ArtifactKind`, `ARTIFACT_KINDS`,
+  `listArtifacts` (the generic `GET /experiments/{id}/artifacts`, no filter) and `archiveUrl`.
 
 ## Admin: users
 

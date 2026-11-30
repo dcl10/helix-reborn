@@ -26,7 +26,10 @@ export const ARTIFACT_KIND_GROUPS: ArtifactKindGroup[] = [
   { label: "Data", kinds: ["dataset"] },
   { label: "EDA", kinds: ["edaPlot", "edaTable"] },
   { label: "Models", kinds: ["model", "modelMetadata", "split", "cvMetrics"] },
-  { label: "Evaluations", kinds: ["metrics", "evaluationPlot", "evaluationTable"] },
+  {
+    label: "Evaluations",
+    kinds: ["metrics", "evaluationPlot", "evaluationTable"],
+  },
   { label: "Predictions", kinds: ["predictions"] },
 ];
 
