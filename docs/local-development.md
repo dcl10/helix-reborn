@@ -27,8 +27,10 @@ before testing sign-in.
 ## Running the whole app
 
 `docker compose --profile app up -d --build` builds and runs every Helix image on top of the dependencies above:
-`migrate` (one-shot EF Core migrations), `api`, `web`, `eda`, `training` and `evaluation`. Settings and secrets for
-these come from `.env` at the repo root, not `docker-compose.yml`.
+`migrate` (one-shot EF Core migrations), `api`, `web`, `eda`, `training` and `evaluation`. Settings that are the same
+for every developer (local credentials, service URLs) are written into `docker-compose.yml`. The rest (Keycloak client
+secrets, `AUTH_SECRET` and a few knobs) come from `.env` at the repo root, which Compose uses to fill in the
+`${...}` references. Running the web app outside Docker (`npm run dev`) uses `web/.env.local` instead.
 
 ```bash
 cp .env.example .env
