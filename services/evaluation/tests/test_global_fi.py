@@ -6,7 +6,7 @@ import pytest
 from helix_core.messages import EvaluationOptions
 from helix_core.storage import Storage
 from helix_evaluation.context import load_context
-from helix_evaluation.fi.global_methods import normalise
+from helix_evaluation.fi.global_methods import normalise, permutation_importance_df
 from helix_evaluation.steps import GlobalImportanceStep
 
 FEATURES = [f"x{i}" for i in range(6)]
@@ -70,6 +70,26 @@ def test_permutation_and_shap_rank_true_features_top(
     importance = ctx.results["global_importance"]
     assert set(importance.columns) == {"Permutation", "SHAP"}
     assert set(importance.index) == set(FEATURES)
+
+
+def test_permutation_importance_df_parallel_matches_serial_on_onnx_model(
+    s3_storage: Storage, fi_regression_env
+) -> None:
+    # Regression: with n_jobs > 1, joblib's default process backend had to pickle the
+    # ONNX adapter, whose cached InferenceSession can't be pickled (PicklingError).
+    job, _df = fi_regression_env(EvaluationOptions())
+    ctx = load_context(job, s3_storage, n_jobs=1)
+    kwargs = {"scoring": "r2", "n_repeats": 3, "random_state": 0}
+
+    # Runs first so the model's InferenceSession is cached, as earlier steps leave it.
+    serial = permutation_importance_df(
+        ctx.model, ctx.x_test, ctx.y_test, n_jobs=1, **kwargs
+    )
+    parallel = permutation_importance_df(
+        ctx.model, ctx.x_test, ctx.y_test, n_jobs=2, **kwargs
+    )
+
+    pd.testing.assert_frame_equal(parallel, serial)
 
 
 def test_classification_run_writes_tables_and_plots(

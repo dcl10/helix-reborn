@@ -40,7 +40,9 @@ needing their own ONNX code:
   column order) and run the cached `onnxruntime.InferenceSession`.
 - The session is created lazily, on first use, and cached outside `__init__`'s parameters (on a private attribute,
   not a constructor argument), because `InferenceSession` objects can't be pickled or deep-copied and `sklearn.clone`
-  rebuilds an estimator from `get_params()`, which only sees constructor parameters.
+  rebuilds an estimator from `get_params()`, which only sees constructor parameters. For the same reason, anything
+  that parallelises over the model must use threads, not joblib's default process backend (see permutation
+  importance below).
 - `OnnxClassifier.classes_` is always `np.arange(n_classes)`: the ONNX label output is the label-encoded class index,
   not the original value, so tools that index into `predict_proba`'s columns by `classes_` get the right column.
 
@@ -112,7 +114,8 @@ metadata.pipeline.split.random_seed` when it's larger. SHAP additionally needs a
 x_train, 100, random_state=seed)`.
 
 - **Permutation importance** (`sklearn.inspection.permutation_importance`, `options.permutation_repeats` repeats,
-  `ctx.n_jobs` workers): scored with `f1_weighted` for classification and `neg_mean_absolute_error` for regression
+  `ctx.n_jobs` threads, via joblib's threading backend, since the adapter's cached `InferenceSession` can't be
+  pickled to send to worker processes; ONNX Runtime's `run` is thread-safe and releases the GIL): scored with `f1_weighted` for classification and `neg_mean_absolute_error` for regression
   (the original Helix's default, signed so higher is always better). Writes table `global_permutation`
   (`importance_mean`/`importance_std` per feature, sorted descending) and plot `global_permutation`, a horizontal bar
   chart of the top `options.num_features_to_plot` features with standard-deviation error bars.

@@ -9,6 +9,7 @@ dataframes shaped for :mod:`helix_evaluation.steps`.
 import numpy as np
 import pandas as pd
 import shap
+from joblib import parallel_config
 from sklearn.inspection import permutation_importance
 
 
@@ -30,21 +31,28 @@ def permutation_importance_df(
         scoring: The scikit-learn scoring string to evaluate each permutation with.
         n_repeats: The number of times each feature is permuted.
         random_state: The seed for permutation shuffling.
-        n_jobs: The number of parallel jobs.
+        n_jobs: The number of parallel jobs. They run as threads, so ``model``
+            needn't be picklable.
 
     Returns:
         A dataframe indexed by feature name with columns ``importance_mean`` and
         ``importance_std``, sorted by ``importance_mean`` descending.
     """
-    result = permutation_importance(
-        model,
-        x,
-        y,
-        scoring=scoring,
-        n_repeats=n_repeats,
-        random_state=random_state,
-        n_jobs=n_jobs,
-    )
+    # Threads, not joblib's default worker processes: the ONNX adapter caches an
+    # onnxruntime.InferenceSession, which can't be pickled to send to a process.
+    # InferenceSession.run is thread-safe and releases the GIL, so the threads share
+    # one session. Results don't depend on n_jobs: each feature's permutation seed is
+    # drawn from random_state up front.
+    with parallel_config(backend="threading"):
+        result = permutation_importance(
+            model,
+            x,
+            y,
+            scoring=scoring,
+            n_repeats=n_repeats,
+            random_state=random_state,
+            n_jobs=n_jobs,
+        )
     df = pd.DataFrame(
         {
             "importance_mean": result.importances_mean,
