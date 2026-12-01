@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull-based Helix Reborn deploy update
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/mnt/helix-data/helix-reborn
+ExecStart=/mnt/helix-data/helix-reborn/deploy/helix-update.sh
