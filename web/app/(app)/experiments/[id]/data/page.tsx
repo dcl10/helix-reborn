@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { DatasetOverview } from "@/components/experiments/dataset-overview";
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -12,9 +13,11 @@ export default function DataPage({
   params,
 }: PageProps<"/experiments/[id]/data">) {
   return (
-    <Suspense fallback={<Skeleton className="h-32 w-full" />}>
-      <DatasetOverviewForParams params={params} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-32 w-full" />}>
+        <DatasetOverviewForParams params={params} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 

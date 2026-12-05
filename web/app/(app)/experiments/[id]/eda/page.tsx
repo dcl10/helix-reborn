@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { EdaTab } from "@/components/eda/eda-tab";
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -12,9 +13,11 @@ export default function EdaPage({
   params,
 }: PageProps<"/experiments/[id]/eda">) {
   return (
-    <Suspense fallback={<Skeleton className="h-48 w-full" />}>
-      <EdaTabForParams params={params} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+        <EdaTabForParams params={params} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 

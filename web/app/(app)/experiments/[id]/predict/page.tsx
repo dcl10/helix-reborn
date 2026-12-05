@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { PredictTab } from "@/components/predictions/predict-tab";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,9 +13,11 @@ export default function PredictPage({
   params,
 }: PageProps<"/experiments/[id]/predict">) {
   return (
-    <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-      <PredictTabForParams params={params} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+        <PredictTabForParams params={params} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 
