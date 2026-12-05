@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { EditPipeline } from "@/components/pipelines/edit-pipeline";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,9 +13,11 @@ export default function EditPipelinePage({
   params,
 }: PageProps<"/experiments/[id]/pipelines/[pipelineId]">) {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <EditPipelineForParams params={params} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+        <EditPipelineForParams params={params} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 

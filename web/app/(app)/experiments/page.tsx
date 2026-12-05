@@ -3,6 +3,7 @@
 import { ExperimentsTable } from "@/components/experiments/experiments-table";
 import { NewExperimentDialog } from "@/components/experiments/new-experiment-dialog";
 import { useExperiments } from "@/components/experiments/use-experiments";
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -13,21 +14,23 @@ export default function ExperimentsPage() {
   const experiments = useExperiments();
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Experiments</h1>
-        <NewExperimentDialog />
+    <FreshOnNavigation>
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">Experiments</h1>
+          <NewExperimentDialog />
+        </div>
+        {experiments.isPending ? (
+          <ExperimentsSkeleton />
+        ) : experiments.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            Couldn&apos;t load experiments: {experiments.error.message}
+          </p>
+        ) : (
+          <ExperimentsTable experiments={experiments.data} />
+        )}
       </div>
-      {experiments.isPending ? (
-        <ExperimentsSkeleton />
-      ) : experiments.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn&apos;t load experiments: {experiments.error.message}
-        </p>
-      ) : (
-        <ExperimentsTable experiments={experiments.data} />
-      )}
-    </div>
+    </FreshOnNavigation>
   );
 }
 

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { PipelineEditor } from "@/components/pipelines/pipeline-editor";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,9 +13,11 @@ export default function NewPipelinePage({
   params,
 }: PageProps<"/experiments/[id]/pipelines/new">) {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <NewPipelineForParams params={params} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+        <NewPipelineForParams params={params} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 

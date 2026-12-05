@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { EvaluationForm } from "@/components/evaluations/evaluation-form";
+import { FreshOnNavigation } from "@/components/fresh-on-navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -14,9 +15,11 @@ export default function NewEvaluationPage({
   searchParams,
 }: PageProps<"/experiments/[id]/evaluations/new">) {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <EvaluationFormForParams params={params} searchParams={searchParams} />
-    </Suspense>
+    <FreshOnNavigation>
+      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+        <EvaluationFormForParams params={params} searchParams={searchParams} />
+      </Suspense>
+    </FreshOnNavigation>
   );
 }
 
