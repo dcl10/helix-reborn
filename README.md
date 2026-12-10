@@ -25,6 +25,15 @@ This project is in early development and is not ready for use.
 - RabbitMQ
 - DigitalOcean (hosting, with Terraform)
 
+## Getting started
+
+Using a running instance as a researcher? See the [user guide](docs/user-guide.md).
+
+Working on Helix itself? Bring up the local stack and run the web, API and Python services as in
+[docs/local-development.md](docs/local-development.md). The rest of the docs are indexed in
+[docs/README.md](docs/README.md), including [architecture.md](docs/architecture.md) (how the parts fit together) and
+[deployment.md](docs/deployment.md) (running it on DigitalOcean).
+
 ## Design
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the full design document.

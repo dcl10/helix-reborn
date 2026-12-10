@@ -21,13 +21,81 @@ file disagree, fix one of them in the same PR.
 | RabbitMQ | (compose) | RabbitMQ 4 with management plugin | Job queues between the API and the workers. |
 | Object storage | (compose: RustFS; prod: DO Spaces) | S3 API | Datasets, plots, tables, models. |
 
+```mermaid
+flowchart LR
+    subgraph internet["Public internet"]
+        browser["Browser"]
+    end
+
+    subgraph host["Host (Docker Compose / droplet)"]
+        caddy["Caddy\n(TLS termination)"]
+
+        subgraph internal["Internal only"]
+            web["Web\n(Next.js)"]
+            api["API\n(ASP.NET Core)"]
+            keycloak["Keycloak"]
+            postgres[("Postgres")]
+            rabbitmq{{"RabbitMQ"}}
+            eda["EDA service"]
+            training["Training worker"]
+            evaluation["Evaluation worker"]
+            storage[("Spaces / RustFS\n(S3 API)")]
+        end
+    end
+
+    browser -- "HTTPS" --> caddy
+    caddy -- "APP_HOST" --> web
+    caddy -- "AUTH_HOST" --> keycloak
+    web -- "/api/proxy/*\n(access token)" --> api
+    api -- "validate JWT" --> keycloak
+    api -- "service token" --> eda
+    api -- "training.jobs" --> rabbitmq
+    api -- "evaluation.jobs" --> rabbitmq
+    rabbitmq -- "training.jobs" --> training
+    rabbitmq -- "evaluation.jobs" --> evaluation
+    training -- "jobs.events" --> rabbitmq
+    evaluation -- "jobs.events" --> rabbitmq
+    rabbitmq -- "jobs.events" --> api
+    api -- "experiments, datasets,\npipelines, runs, …" --> postgres
+    keycloak -- "realm data" --> postgres
+    api -- "files, predictions" --> storage
+    eda -- "read dataset, write plots" --> storage
+    training -- "read dataset,\nwrite model" --> storage
+    evaluation -- "read model,\nwrite results" --> storage
 ```
-browser ──> web ──/api/proxy──> API ──HTTP (service token)──> EDA service ──> S3
-                                 │  ▲
-                 training.jobs / │  │ jobs.events
-               evaluation.jobs   ▼  │
-                         training worker / evaluation worker ──> S3
-                                 API ──> S3 (stream files, ONNX predictions)
+
+Only `web` and `keycloak` are reachable from outside the host, both through Caddy. Everything inside the dashed
+"Internal only" box — the API, Postgres, RabbitMQ, EDA, and the training and evaluation workers — has no public
+port; the web app reaches the API only through its own `/api/proxy/*`, and the API reaches everything else over the
+Compose network. See [deployment.md](deployment.md#what-runs-on-the-host) for the production topology in full.
+
+### Running a pipeline
+
+```mermaid
+sequenceDiagram
+    participant Web
+    participant API
+    participant RabbitMQ
+    participant Training as Training worker
+    participant S3
+    participant API2 as API (events)
+
+    Web->>API: POST /pipelines/{id}/runs
+    API->>RabbitMQ: publish TrainingJob (training.jobs)
+    API-->>Web: 202 Accepted (run, status=queued)
+    RabbitMQ->>Training: deliver TrainingJob
+    Training->>S3: GET dataset CSV
+    Training->>Training: build & fit pipeline, export ONNX
+    Training->>S3: PUT model.onnx, metadata.json, split.json
+    Training->>RabbitMQ: publish JobEvent (progress…, jobs.events)
+    RabbitMQ->>API2: deliver JobEvent
+    API2->>API2: update run (status, progress)
+    Web->>API: GET /runs/{id}/events (SSE)
+    API-->>Web: status event (run now)
+    Training->>RabbitMQ: publish JobEvent (succeeded, jobs.events)
+    RabbitMQ->>API2: deliver JobEvent
+    API2->>API2: update run (succeeded), record artifacts
+    API-->>Web: status event (succeeded), then end
 ```
 
 ## Design rules (hard constraints)
